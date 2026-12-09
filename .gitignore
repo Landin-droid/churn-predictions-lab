@@ -1,0 +1,30 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+
+# Виртуальные окружения
+.venv/
+venv/
+.env
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Секреты
+kaggle.json
+
+# Кэши инструментов
+.ruff_cache/
+.pytest_cache/
+
+# Сериализованные модели
+*.pkl
+
+# ОС и редакторы
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
