@@ -1,0 +1,6 @@
+pandas 2.2.3
+numpy 2.4.6
+sklearn 1.6.1
+xgboost 3.4.1
+shap 0.54.1
+optuna 5.1.0
