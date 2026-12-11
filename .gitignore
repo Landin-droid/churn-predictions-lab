@@ -28,3 +28,7 @@ kaggle.json
 Thumbs.db
 .idea/
 .vscode/
+
+# Данные (не распространяются, см. data/README.md)
+data/*
+!data/README.md
