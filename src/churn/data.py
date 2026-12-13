@@ -57,6 +57,15 @@ BINARY_COLS = ["Gender"] + YES_NO_COLS
 CAT_COLS = ["Internet Service", "Contract", "Payment Method"]
 NUM_COLS = ["Tenure Months", "Monthly Charges", "Total Charges"]
 
+# Признаки без вклада в качество (результат раздела 3): исключаются из
+# моделей, остаётся 15 признаков.
+WEAK_FEATURES = [
+    "Gender",
+    "Senior Citizen",
+    "Device Protection",
+    "Online Backup",
+]
+
 _NO_SERVICE_LABELS = {
     "No internet service": "No",
     "No phone service": "No",

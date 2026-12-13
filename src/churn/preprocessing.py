@@ -16,7 +16,11 @@ from sklearn.base import BaseEstimator, clone
 from sklearn.compose import ColumnTransformer
 from sklearn.model_selection import cross_validate, train_test_split
 from sklearn.pipeline import Pipeline
-from sklearn.preprocessing import OneHotEncoder, StandardScaler
+from sklearn.preprocessing import (
+    OneHotEncoder,
+    SplineTransformer,
+    StandardScaler,
+)
 
 from churn.data import BINARY_COLS, CAT_COLS, NUM_COLS, TARGET
 
@@ -129,12 +133,55 @@ def build_preprocessor(
     ).set_output(transform="pandas")
 
 
+def build_spline_preprocessor(
+    cat_cols: Sequence[str] | None = None,
+    n_knots: int = 6,
+) -> ColumnTransformer:
+    """Создаёт преобразователь с гибкой формой зависимости от стажа.
+
+    ``Tenure Months`` раскладывается на кубические сплайны (узлы по
+    квантилям): линейная модель с такими признаками может описать
+    нелинейную зависимость от стажа. Остальные числовые признаки
+    стандартизуются, категориальные кодируются One-Hot.
+
+    Аргументы:
+        cat_cols: категориальные признаки (по умолчанию ``CAT_COLS``).
+        n_knots: число узлов сплайна.
+
+    Возвращает:
+        ``ColumnTransformer``, возвращающий ``DataFrame``.
+    """
+    cat_cols = list(CAT_COLS if cat_cols is None else cat_cols)
+    return ColumnTransformer(
+        transformers=[
+            (
+                "tenure",
+                SplineTransformer(n_knots=n_knots, degree=3, knots="quantile"),
+                ["Tenure Months"],
+            ),
+            (
+                "num",
+                StandardScaler(),
+                ["Monthly Charges", "Total Charges"],
+            ),
+            (
+                "cat",
+                OneHotEncoder(handle_unknown="ignore", sparse_output=False),
+                cat_cols,
+            ),
+        ],
+        remainder="passthrough",
+        verbose_feature_names_out=False,
+    ).set_output(transform="pandas")
+
+
 def make_pipe(
     model: BaseEstimator,
     use_smote: bool = False,
     num_cols: Sequence[str] | None = None,
     cat_cols: Sequence[str] | None = None,
     random_state: int = 42,
+    preprocessor: ColumnTransformer | None = None,
 ) -> Pipeline:
     """Собирает конвейер: преобразование признаков, (SMOTE), модель.
 
@@ -148,11 +195,16 @@ def make_pipe(
         num_cols: числовые признаки (по умолчанию ``NUM_COLS``).
         cat_cols: категориальные признаки (по умолчанию ``CAT_COLS``).
         random_state: зерно SMOTE.
+        preprocessor: готовый преобразователь (по умолчанию создаётся
+            ``build_preprocessor``; ``num_cols`` и ``cat_cols`` тогда
+            не используются).
 
     Возвращает:
         Конвейер с шагами ``prep``, (``smote``), ``model``.
     """
-    steps = [("prep", build_preprocessor(num_cols, cat_cols))]
+    if preprocessor is None:
+        preprocessor = build_preprocessor(num_cols, cat_cols)
+    steps = [("prep", preprocessor)]
     if use_smote:
         steps.append(("smote", SMOTE(random_state=random_state)))
         return ImbPipeline([*steps, ("model", model)])
