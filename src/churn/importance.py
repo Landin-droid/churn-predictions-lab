@@ -16,6 +16,7 @@ import shap
 from matplotlib.figure import Figure
 from sklearn.base import BaseEstimator, clone
 from sklearn.inspection import permutation_importance
+from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import roc_auc_score
 from sklearn.model_selection import cross_val_score
 from statsmodels.stats.outliers_influence import variance_inflation_factor
@@ -297,9 +298,11 @@ def compare_pipelines(
         base: название базового варианта.
 
     Возвращает:
-        Таблицу со столбцами ``auc`` (среднее по фолдам), ``delta_mean`` и
-        ``delta_std`` (среднее и стандартное отклонение ``ddof=0`` разности
-        с базовым вариантом по фолдам).
+        Таблицу со столбцами ``auc`` и ``auc_std`` (среднее и стандартное
+        отклонение по фолдам), ``delta_mean`` и ``delta_std`` (среднее и
+        стандартное отклонение разности с базовым вариантом по фолдам),
+        ``wins`` (число фолдов, где вариант лучше базового). Стандартные
+        отклонения считаются с ``ddof=0``.
     """
     scores = {
         name: cross_val_score(pipe, features, labels, cv=cv, scoring="roc_auc")
@@ -310,10 +313,56 @@ def compare_pipelines(
         diff = values - scores[base]
         rows[name] = {
             "auc": values.mean(),
+            "auc_std": values.std(),
             "delta_mean": diff.mean(),
             "delta_std": diff.std(),
+            "wins": int((diff > 0).sum()),
         }
     return pd.DataFrame.from_dict(rows, orient="index")
+
+
+def lasso_path_table(
+    features: pd.DataFrame,
+    labels: pd.Series,
+    c_values: Sequence[float] = (0.003, 0.01, 0.03, 0.1, 1.0),
+    random_state: int = 42,
+) -> pd.DataFrame:
+    """Показывает, какие признаки обнуляет L1-регуляризация (Lasso).
+
+    Чем сильнее штраф (меньше ``C``), тем больше коэффициентов обращается
+    в ноль. Признаки, обнуляющиеся первыми, наименее важны; признаки,
+    сохраняющиеся дольше всех, наиболее важны.
+
+    Аргументы:
+        features: преобразованные (числовые) признаки обучающей выборки.
+        labels: целевая переменная.
+        c_values: значения ``C`` (обратная сила регуляризации).
+        random_state: зерно генератора.
+
+    Возвращает:
+        Таблицу со столбцами ``C``, ``n_nonzero``, ``n_total`` и ``zeroed``
+        (список обнулённых столбцов).
+    """
+    rows = []
+    for c_value in c_values:
+        model = LogisticRegression(
+            penalty="l1",
+            solver="liblinear",
+            C=c_value,
+            class_weight="balanced",
+            max_iter=2000,
+            random_state=random_state,
+        ).fit(features, labels)
+        coef = pd.Series(model.coef_[0], index=features.columns)
+        rows.append(
+            {
+                "C": c_value,
+                "n_nonzero": int((coef != 0).sum()),
+                "n_total": len(coef),
+                "zeroed": ", ".join(coef.index[coef == 0]),
+            }
+        )
+    return pd.DataFrame(rows)
 
 
 def plot_correlations(corr: pd.Series) -> Figure:
